@@ -1,17 +1,22 @@
-"""The ✉ icon in the macOS menu bar.
+"""The envelope icon in the macOS menu bar.
 
-Copy an address anywhere, click ✉ → "Send…": the dialog opens already filled
+Copy an address anywhere, click the icon → "Send Email…": the dialog opens already filled
 with what you copied (plus a guessed name and company you can fix). Press
 Queue and the worker sends it as soon as the throttle allows."""
 from __future__ import annotations
 
 import logging
 import subprocess
+import sys
 import threading
 import webbrowser
+from datetime import datetime
+from pathlib import Path
 
 import rumps
 
+from . import icons
+from .icons import Icons
 from .models import EmailRecord, SendResult, Status
 from .parsing import format_line, parse_text
 from .service import MAX_ATTEMPTS, Mailer
@@ -19,7 +24,7 @@ from .worker import Worker
 
 log = logging.getLogger(__name__)
 
-ICON = "✉"
+TEXT_ICON = "✉"  # fallback if SF Symbols can't be drawn
 
 
 def clipboard_text() -> str:
@@ -47,39 +52,81 @@ def describe(rec: EmailRecord) -> str:
     return f"{rec.email}: {verb} {when} ({rec.template})"
 
 
+def _when(dt: datetime) -> str:
+    """Short, friendly time: '14:05', 'tomorrow 09:00', 'Wed 23 Dec 09:00'."""
+    dt, now = dt.astimezone(), datetime.now().astimezone()
+    days = (dt.date() - now.date()).days
+    if days == 0:
+        return dt.strftime("%H:%M")
+    if days == 1:
+        return "tomorrow " + dt.strftime("%H:%M")
+    if days == -1:
+        return "yesterday " + dt.strftime("%H:%M")
+    return dt.strftime("%a %d %b %H:%M")
+
+
 class MailerApp(rumps.App):
     def __init__(self, mailer: Mailer, dashboard_url: str):
-        super().__init__("Mailer", title=ICON, quit_button=None)
+        self.icons = Icons(mailer.settings.data_path / "icons")
+        self.use_icon = self.icons[icons.STATUS_IDLE] is not None
+        super().__init__("Mailer", title=None if self.use_icon else TEXT_ICON,
+                         icon=self.icons[icons.STATUS_IDLE], template=True, quit_button=None)
         self.mailer = mailer
         self.dashboard_url = dashboard_url
         self.template_id = mailer.store.get_flag("menubar_template", mailer.settings.default_template)
+        self._status_icon = icons.STATUS_IDLE
+        self._recent_sig = None
 
-        self.status_item = rumps.MenuItem("…")
-        self.next_item = rumps.MenuItem("")
-        self.pause_item = rumps.MenuItem("Pause sending", callback=self.toggle_pause)
-        self.template_menu = rumps.MenuItem("Template")
+        self.header = self._item("Mailer")
+        self.queue_item = self._item("", icon=icons.QUEUE)
+        self.next_item = self._item("", icon=icons.CLOCK)
+        self.recent_menu = self._item("Recent", icon=icons.RECENT)
+        self.template_menu = self._item("Template", icon=icons.TEMPLATE)
         self._build_template_menu()
+        self.pause_item = self._item("Pause Sending", self.toggle_pause, icons.PAUSE)
+        self.account_item = self._item("Reconnect Gmail…", self.connect_gmail, icons.ACCOUNT)
+        self.login_item = rumps.MenuItem("Start at Login", callback=self.toggle_login)
+
+        settings_menu = self._item("Settings", icon=icons.SETTINGS)
+        settings_menu.update([
+            rumps.MenuItem("Edit Config…", callback=self.edit_config),
+            rumps.MenuItem("Open Templates Folder", callback=self.open_templates),
+            rumps.MenuItem("Open Log", callback=self.open_log),
+            None,
+            self.login_item,
+        ])
 
         self.menu = [
-            rumps.MenuItem("Send…", callback=self.send_dialog, key="n"),
+            self.header,
+            None,
+            self._item("Send Email…", self.send_dialog, icons.SEND, key="n"),
+            None,
+            self.queue_item,
+            self.next_item,
+            self.recent_menu,
             None,
             self.template_menu,
-            self.status_item,
-            self.next_item,
             self.pause_item,
             None,
-            rumps.MenuItem("Open Dashboard", callback=self.open_dashboard, key="d"),
-            rumps.MenuItem("Connect Gmail…", callback=self.connect_gmail),
-            rumps.MenuItem("Edit config", callback=self.edit_config),
-            rumps.MenuItem("Open templates folder", callback=self.open_templates),
+            self._item("Open Dashboard", self.open_dashboard, icons.DASHBOARD, key="d"),
+            self.account_item,
+            settings_menu,
             None,
-            rumps.MenuItem("Quit Mailer", callback=lambda _: rumps.quit_application(), key="q"),
+            self._item("Quit Mailer", lambda _: rumps.quit_application(), icons.QUIT, key="q"),
         ]
         self.timer = rumps.Timer(self.refresh, 3)
         self.timer.start()
         self.refresh(None)
 
-    # ---- menu building -----------------------------------------------------
+    # ---- helpers -------------------------------------------------------------
+    def _item(self, title: str, callback=None, icon: str | None = None, key: str | None = None) -> rumps.MenuItem:
+        return rumps.MenuItem(title, callback=callback, key=key, icon=self.icons[icon] if icon else None,
+                              dimensions=(16, 16), template=True)
+
+    def _set_icon(self, item: rumps.MenuItem, icon: str) -> None:
+        if (path := self.icons[icon]) and item.icon != path:
+            item.set_icon(path, dimensions=(16, 16), template=True)
+
     def _build_template_menu(self) -> None:
         templates = self.mailer.templates()
         if templates and self.template_id not in {t.id for t in templates}:
@@ -98,7 +145,7 @@ class MailerApp(rumps.App):
                 return t.title
         return self.template_id
 
-    # ---- callbacks ---------------------------------------------------------
+    # ---- callbacks -----------------------------------------------------------
     def pick_template(self, sender) -> None:
         self.template_id = sender.template_id
         self.mailer.store.set_flag("menubar_template", self.template_id)
@@ -177,38 +224,104 @@ class MailerApp(rumps.App):
     def open_templates(self, _) -> None:
         subprocess.Popen(["open", str(self.mailer.settings.templates_path)])
 
-    # ---- live status -------------------------------------------------------
+    def open_log(self, _) -> None:
+        subprocess.Popen(["open", "-a", "Console", str(self.mailer.settings.data_path / "mailer.log")])
+
+    def toggle_login(self, _) -> None:
+        from . import launchd
+        try:
+            if launchd.PLIST.exists():
+                launchd.uninstall(stop=False)  # don't stop the app we're running in
+            else:
+                launchd.install(Path(sys.argv[0]).resolve(), start_now=False)
+        except Exception as e:
+            rumps.alert("Couldn't change login item", str(e))
+        self.login_item.state = int(launchd.PLIST.exists())
+
+    # ---- live status ---------------------------------------------------------
     def refresh(self, _) -> None:
         try:
             s = self.mailer.stats()
         except Exception:
             log.exception("stats failed")
             return
+
+        # Menu bar icon: one glyph, state shown by which glyph.
         if not s.gmail_connected:
-            self.title = f"{ICON} !"
+            status, text = icons.STATUS_ATTENTION, f"{TEXT_ICON} !"
         elif s.paused:
-            self.title = f"{ICON} ⏸"
+            status, text = icons.STATUS_PAUSED, f"{TEXT_ICON} ⏸"
         elif s.queued:
-            self.title = f"{ICON} {s.queued}"
+            status, text = icons.STATUS_QUEUED, f"{TEXT_ICON} {s.queued}"
         else:
-            self.title = ICON
-        self.status_item.title = f"Queued {s.queued}  ·  Sent today {s.sent_today}/{s.daily_cap}" + (
-            f"  ·  Failed {s.failed}" if s.failed else "")
+            status, text = icons.STATUS_IDLE, TEXT_ICON
+        if not self.use_icon:
+            self.title = text
+        elif status != self._status_icon:
+            self._status_icon = status
+            self.icon = self.icons[status]
+
+        # Header: which account, or why nothing is sending.
+        if s.transport == "dry_run":
+            self.header.title = "Mailer  ·  Dry run, nothing is sent"
+        elif s.gmail_connected:
+            self.header.title = f"Mailer  ·  {self.mailer.settings.sender.email}"
+        else:
+            self.header.title = "Mailer  ·  Gmail disconnected"
+
+        counts = f"{s.queued} queued  ·  {s.sent_today} of {s.daily_cap} sent today"
+        self.queue_item.title = counts + (f"  ·  {s.failed} failed" if s.failed else "")
+
         if not s.gmail_connected:
-            self.next_item.title = "Gmail disconnected: click Connect Gmail…"
+            self.next_item.title = "Waiting for Gmail to reconnect"
         elif s.paused:
-            self.next_item.title = "Sending paused"
+            self.next_item.title = "Paused, nothing will send"
         elif s.next_send_at:
-            self.next_item.title = "Next send " + s.next_send_at.astimezone().strftime("%a %H:%M")
+            self.next_item.title = f"Next send {_when(s.next_send_at)}"
         else:
-            self.next_item.title = "Queue empty"
-        self.pause_item.state = int(s.paused)
+            self.next_item.title = "Nothing waiting to send"
+
+        self.pause_item.title = "Resume Sending" if s.paused else "Pause Sending"
+        self._set_icon(self.pause_item, icons.RESUME if s.paused else icons.PAUSE)
+
+        if s.gmail_connected:
+            self.account_item.title = "Reconnect Gmail…"
+            self._set_icon(self.account_item, icons.ACCOUNT)
+        else:
+            self.account_item.title = "Connect Gmail…"
+            self._set_icon(self.account_item, icons.ACCOUNT_WARN)
+
+        from .launchd import PLIST
+        self.login_item.state = int(PLIST.exists())
+        self._refresh_recent()
+
+    def _refresh_recent(self) -> None:
+        records = self.mailer.history(limit=8)
+        sig = [(r.id, r.status) for r in records]
+        if sig == self._recent_sig:
+            return  # rebuild only when something changed, so an open menu doesn't flicker
+        self._recent_sig = sig
+        if len(self.recent_menu):  # rumps can't clear a submenu that was never filled
+            self.recent_menu.clear()
+        if not records:
+            self.recent_menu.add(rumps.MenuItem("Nothing sent yet"))
+            return
+        icon_for = {Status.SENT: icons.SENT, Status.FAILED: icons.FAILED,
+                    Status.QUEUED: icons.WAITING, Status.SENDING: icons.SEND}
+        for r in records:
+            who = r.name or r.email
+            title = f"{who}  ·  {r.company}" if r.company else who
+            when = _when(r.sent_at or r.created_at)
+            item = self._item(f"{title}    {when}", self.open_dashboard, icon_for.get(r.status, icons.FAILED))
+            self.recent_menu.add(item)
+        self.recent_menu.add(None)
+        self.recent_menu.add(rumps.MenuItem("Show All in Dashboard…", callback=self.open_dashboard))
 
 
 def on_result(rec: EmailRecord, result: SendResult) -> None:
     if result.needs_auth:
         notify("Mailer: Gmail disconnected",
-               "Your emails are waiting. Click ✉ → Connect Gmail… to resume.")
+               "Your emails are waiting. Click the Mailer icon → Connect Gmail… to resume.")
     elif result.ok:
         notify("Mailer", f"Sent to {rec.email}")
     elif not result.retryable or rec.attempts >= MAX_ATTEMPTS:

@@ -12,7 +12,7 @@ LABEL = "local.mailer.menubar"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
 
-def install(executable: Path) -> str:
+def install(executable: Path, start_now: bool = True) -> str:
     config = find_config()
     logs = config.parent / "data"
     logs.mkdir(exist_ok=True)
@@ -28,6 +28,8 @@ def install(executable: Path) -> str:
         "StandardErrorPath": str(logs / "launchd.err.log"),
         "ProcessType": "Interactive",
     }))
+    if not start_now:
+        return f"Installed. Mailer will start at your next login. Plist: {PLIST}"
     domain = f"gui/{os.getuid()}"
     subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
     r = subprocess.run(["launchctl", "bootstrap", domain, str(PLIST)], capture_output=True, text=True)
@@ -36,8 +38,9 @@ def install(executable: Path) -> str:
     return f"Installed. Mailer will start at login (and is starting now). Plist: {PLIST}"
 
 
-def uninstall() -> str:
-    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+def uninstall(stop: bool = True) -> str:
+    if stop:
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
     if PLIST.exists():
         PLIST.unlink()
         return f"Removed {PLIST}"

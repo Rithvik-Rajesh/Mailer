@@ -1,6 +1,6 @@
 # ✉ Mailer
 
-A small macOS menu bar app for job outreach. Copy an email address, click **✉ → Send…**, press **Queue**. Mailer fills in a template with the person's name and company, attaches your resume, and sends it from your own Gmail at a careful, human pace.
+A small macOS menu bar app for job outreach. Copy an email address, click the envelope in the menu bar → **Send Email…**, press **Queue**. Mailer fills in a template with the person's name and company, attaches your resume, and sends it from your own Gmail at a careful, human pace.
 
 - **Paste to send.** The dialog opens already filled with whatever you copied, plus a guessed name and company you can fix.
 - **Never emails the same person twice by accident.** Every address is checked against your history, and you're asked before sending again.
@@ -42,7 +42,7 @@ Try it safely first. In `config.yaml` set `transport: dry_run`, then:
 
 ```bash
 uv run mailer preview "jane.doe@acme.com"     # see the exact email
-uv run mailer run                             # ✉ appears in the menu bar
+uv run mailer run                             # an envelope icon appears in the menu bar
 ```
 
 In dry-run mode nothing is sent. Each email is written to `data/outbox/*.eml` instead, and you can double-click one to open it in Mail. When you're happy with it, set `transport: gmail` and connect Gmail.
@@ -59,7 +59,7 @@ Mailer uses the official Gmail API with OAuth. It asks only for the **`gmail.sen
    - Under **Test users**, add your own Gmail address. In Testing mode, only test users can sign in, and Google expires the sign-in after 7 days. To avoid reconnecting weekly, see [Publishing the Google app](#publishing-the-google-app).
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**: application type **Desktop app**. Download the JSON.
 5. Save the downloaded file as **`data/credentials.json`** in this folder.
-6. Run `uv run mailer auth`, or click **✉ → Connect Gmail…**. Your browser opens; sign in and allow. The token is saved to `data/token.json`.
+6. Run `uv run mailer auth`, or click the menu bar icon → **Connect Gmail…**. Your browser opens; sign in and allow. The token is saved to `data/token.json`.
 
 `data/` is git-ignored. Treat `credentials.json` and `token.json` like passwords.
 
@@ -82,7 +82,7 @@ Publishing removes the 7-day sign-in expiry. Google requires a few public links 
 ## Everyday use
 
 1. Copy an address from anywhere (a job post, LinkedIn, a website).
-2. Click **✉** in the menu bar, then **Send…** (or press ⌘N while the menu is open).
+2. Click the envelope icon in the menu bar, then **Send Email…** (or press ⌘N while the menu is open).
 3. The dialog shows `email, Name, Company`, guessed from the address. Fix anything that's wrong and click **Queue**.
 4. Mailer sends it as soon as the pacing rules allow, and shows a notification when it's sent.
 
@@ -99,7 +99,18 @@ Jane Doe <jane.doe@acme.com>, Acme
 
 **Already emailed?** If an address is already queued or sent, you'll see when and with which template, and can choose **Send again** or **Skip**. Cancelled and failed emails don't count as sent.
 
-The menu bar icon shows the state at a glance: `✉` when idle, `✉ 3` with three queued, `✉ ⏸` when paused. The menu also shows today's count, the time of the next send, and the template in use (**Template ▸** to switch).
+The menu bar icon shows the state at a glance:
+
+| Icon | Meaning |
+|---|---|
+| Envelope | Idle, nothing waiting |
+| Envelope with a dot | Emails are queued |
+| Open envelope | Sending is paused |
+| Warning triangle | Gmail needs reconnecting |
+
+The menu shows which account is sending, how many are queued and sent today, when the next email goes out, a **Recent** list of your last 8 emails, the template in use (**Template ▸** to switch), pause/resume, the dashboard, and **Settings ▸** (edit config, templates folder, log, **Start at Login**).
+
+The icons are macOS's built-in SF Symbols, so they match the system's own menu bar icons and adapt to light and dark mode.
 
 ## Templates
 
@@ -147,14 +158,14 @@ throttle:
 - **Daily cap.** Once it's reached, the rest wait until tomorrow.
 - **Send window.** Emails queued at 11pm go out the next working morning. Set `enabled: false` to send any time.
 - **Automatic retries.** Temporary Gmail errors (rate limits, outages, network) are retried with growing delays: 2, 4, 8 and 16 minutes. Permanent errors (bad address) are marked failed.
-- **Waits out an expired Gmail sign-in.** If Gmail access expires or is revoked, nothing is marked failed: sending stops, the menu bar shows `✉ !`, you get a notification, and everything still queued goes out once you reconnect.
+- **Waits out an expired Gmail sign-in.** If Gmail access expires or is revoked, nothing is marked failed: sending stops, the menu bar shows a warning triangle, you get a notification, and everything still queued goes out once you reconnect.
 - **Crash-safe.** If the app stops mid-send, that email is marked *failed* with a note to check your Sent folder, rather than resent blindly.
 
 Tips for good deliverability: keep the content specific and personal, avoid link-heavy emails, warm up gradually if you've never sent volume from the account, and stop emailing anyone who asks you to.
 
 ## Dashboard
 
-**✉ → Open Dashboard** (or go to <http://127.0.0.1:8765>). It runs on your Mac only.
+**Menu bar icon → Open Dashboard** (or go to <http://127.0.0.1:8765>). It runs on your Mac only.
 
 - Stats: sent today vs. cap, queued, all-time, failed, next send time
 - A paste box with template picker, **Preview** and **Queue**
@@ -210,7 +221,8 @@ This adds a user LaunchAgent (`~/Library/LaunchAgents/local.mailer.menubar.plist
 | `mailer/store.py` | SQLite: one `emails` table is the queue, the history and the duplicate guard |
 | `mailer/throttle.py` | Pure functions: random gap, daily cap, send window |
 | `mailer/worker.py` | Background thread that sends one email at a time when the throttle allows |
-| `mailer/menubar.py` | The ✉ menu bar app |
+| `mailer/menubar.py` | The menu bar app |
+| `mailer/icons.py` | Draws the SF Symbol icons used in the menu bar and menu |
 | `mailer/dashboard/` | Local web dashboard and JSON API |
 | `mailer/cli.py` | Command line |
 
@@ -247,7 +259,7 @@ Every input and output is a Pydantic model (`Recipient`, `EnqueueResult`, `Email
 | Problem | Fix |
 |---|---|
 | "Gmail not connected" | Run `uv run mailer auth`. Check that `data/credentials.json` exists. |
-| `✉ !` in the menu bar / asked to reconnect every week | Your OAuth app is in Testing mode, so Google expires the sign-in after 7 days. Click **✉ → Connect Gmail…** (queued emails resume on their own), or publish the app (see [Publishing the Google app](#publishing-the-google-app)). |
+| Warning triangle in the menu bar / asked to reconnect every week | Your OAuth app is in Testing mode, so Google expires the sign-in after 7 days. Click the icon → **Connect Gmail…** (queued emails resume on their own), or publish the app (see [Publishing the Google app](#publishing-the-google-app)). |
 | "Access blocked: app has not completed verification" | Add your Gmail address as a test user on the consent screen. |
 | "Attachment 'resume' not found" | Put your resume at the path under `attachments:` in `config.yaml`. |
 | "uses an unknown variable" | The template references something missing, e.g. `me.phone` not in `profile:`. Add the key (it can be empty) or fix the name. |
