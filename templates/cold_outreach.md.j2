@@ -1,0 +1,19 @@
+---
+title: Cold outreach (job application)
+subject: "{{ me.role_seeking }} opportunities{% if company %} at {{ company }}{% endif %} – {{ me.name }}"
+attach: [resume]
+---
+Hi {{ first_name }},
+
+I'm {{ me.name }}, {{ me.headline.rstrip('.') }}. I'm reaching out to ask whether {% if company %}{{ company }}{% else %}your team{% endif %} has any openings for a {{ me.role_seeking }} role, or might have one soon.
+
+I've attached my resume for a quick look. If it seems like a fit, I'd love a short chat. If you're not the right person, I'd be grateful if you could point me to whoever is.
+
+Thanks for your time,
+{{ me.name }}
+{% if me.phone %}{{ me.phone }}
+{% endif %}
+{% if me.linkedin %}{{ me.linkedin }}
+{% endif %}
+{% if me.portfolio %}{{ me.portfolio }}
+{% endif %}

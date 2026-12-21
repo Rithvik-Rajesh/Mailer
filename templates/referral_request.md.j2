@@ -1,0 +1,17 @@
+---
+title: Referral request
+subject: "Referral for {{ me.role_seeking }}{% if company %} at {{ company }}{% endif %}?"
+attach: [resume]
+---
+Hi {{ first_name }},
+
+I hope you're doing well. I'm {{ me.name }}, {{ me.headline.rstrip('.') }}, and I'm applying for {{ me.role_seeking }} roles{% if company %} at {{ company }}{% endif %}.
+
+Would you be open to referring me, or sharing what the team looks for? My resume is attached, and I'm happy to send a short summary you could forward.
+
+No worries at all if it's not a good time.
+
+Thanks,
+{{ me.name }}
+{% if me.linkedin %}{{ me.linkedin }}
+{% endif %}
