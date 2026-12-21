@@ -8,3 +8,4 @@ data/
 config.yaml
 assets/*
 !assets/.gitkeep
+.DS_Store
