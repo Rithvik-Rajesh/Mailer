@@ -55,6 +55,15 @@ class Mailer:
         load_credentials(self.settings.credentials_path, self.settings.token_path, interactive=True)
         if hasattr(self._transport, "reset"):
             self._transport.reset()
+        self.clear_auth_error()
+
+    @property
+    def auth_error(self) -> str | None:
+        """Set when Gmail access is missing or expired; sending waits until cleared."""
+        return self.store.get_flag("auth_error") or None
+
+    def clear_auth_error(self) -> None:
+        self.store.set_flag("auth_error", "")
         self._changed()
 
     # ---- templates -------------------------------------------------------
@@ -126,7 +135,11 @@ class Mailer:
             to_email=rec.email, to_name=rec.name, from_name=s.name, from_email=s.email,
             reply_to=s.reply_to, content=content,
         ))
-        if result.ok:
+        if result.needs_auth:
+            self.store.release(rec.id, result.error or "Gmail not connected")
+            self.store.set_flag("auth_error", result.error or "Gmail not connected")
+            log.warning("Gmail not connected; #%s stays queued: %s", rec.id, result.error)
+        elif result.ok:
             self.store.mark_sent(rec.id, result.message_id, content.subject)
             log.info("Sent #%s to %s", rec.id, rec.email)
         elif result.retryable and rec.attempts < MAX_ATTEMPTS:
@@ -143,6 +156,13 @@ class Mailer:
                 limit: int = 500) -> list[EmailRecord]:
         return self.store.list(status, query, limit)
 
+    def _connection_error(self) -> str | None:
+        if error := self.auth_error:
+            return error
+        if self.settings.transport == "gmail" and not self.settings.token_path.exists():
+            return "Gmail not connected"
+        return None
+
     def stats(self) -> Stats:
         return Stats(
             queued=self.store.count(Status.QUEUED) + self.store.count(Status.SENDING),
@@ -151,7 +171,8 @@ class Mailer:
             sent_total=self.store.count(Status.SENT),
             failed=self.store.count(Status.FAILED),
             paused=self.paused,
-            gmail_connected=self.settings.transport == "dry_run" or self.settings.token_path.exists(),
+            gmail_connected=self._connection_error() is None,
+            connection_error=self._connection_error(),
             transport=self.settings.transport,
             next_send_at=self.next_send_at,
         )

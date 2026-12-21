@@ -78,13 +78,14 @@ class GmailTransport:
         self._service = None
 
     def send(self, msg: OutgoingEmail) -> SendResult:
+        from google.auth.exceptions import RefreshError
         from googleapiclient.errors import HttpError
 
         try:
             service = self._get_service()
         except NotConnected as e:
-            # Not retryable by backoff: needs the user to reconnect.
-            return SendResult(ok=False, error=str(e), retryable=False)
+            # Needs the user to reconnect; the email waits in the queue.
+            return SendResult(ok=False, error=str(e), needs_auth=True)
 
         raw = base64.urlsafe_b64encode(build_mime(msg).as_bytes()).decode()
         try:
@@ -99,8 +100,14 @@ class GmailTransport:
                 pass
             if status == 401:
                 self.reset()
+                return SendResult(ok=False, needs_auth=True, error=f"Gmail rejected the sign-in (401): {e.reason}")
             retryable = status in (401, 429) or status >= 500 or (status == 403 and reason in RATE_REASONS)
             return SendResult(ok=False, error=f"Gmail API {status} {reason}: {e.reason}".strip(),
                               retryable=retryable)
+        except RefreshError as e:
+            # Sign-in expired (7 days in Testing mode) or access was revoked.
+            self.reset()
+            return SendResult(ok=False, needs_auth=True,
+                              error=f"Gmail access expired. Use 'Connect Gmail…' or run `mailer auth`. ({e})")
         except (OSError, TimeoutError) as e:  # network trouble
             return SendResult(ok=False, error=f"Network error: {e}", retryable=True)

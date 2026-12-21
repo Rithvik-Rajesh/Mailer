@@ -57,6 +57,10 @@ class Worker(threading.Thread):
         if m.paused:
             m.next_send_at = None
             return IDLE_WAIT
+        if m.auth_error:
+            # Gmail access expired: hold everything until the user reconnects.
+            m.next_send_at = None
+            return IDLE_WAIT
         due = m.store.next_due_at()
         if due is None:
             m.next_send_at = None

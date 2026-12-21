@@ -139,3 +139,29 @@ def test_dashboard_api(mailer):
     assert len(rows) == 1
     assert "Hi Jane" in c.get(f"/api/emails/{rows[0]['id']}/preview").json()["body"]
     assert c.get("/api/stats").json()["queued"] == 1
+
+
+def test_expired_gmail_keeps_emails_queued_until_reconnect(mailer, settings):
+    from mailer.models import SendResult
+    from mailer.transport import DryRunTransport
+
+    class Expired:
+        def send(self, msg):
+            return SendResult(ok=False, error="Gmail access expired", needs_auth=True)
+
+    settings.throttle.send_window.enabled = False
+    mailer._transport = Expired()
+    rec = mailer.enqueue_text("a@acme.com")[0].record
+    w = Worker(mailer)
+    w.step()
+
+    rec = mailer.store.get(rec.id)
+    assert rec.status == Status.QUEUED and rec.attempts == 0  # not failed, no attempt used
+    assert mailer.auth_error and not mailer.stats().gmail_connected
+    w.step()  # holds while disconnected
+    assert mailer.store.count(Status.SENT) == 0
+
+    mailer._transport = DryRunTransport(settings.data_path / "outbox")
+    mailer.clear_auth_error()  # what reconnecting does
+    w.step()
+    assert mailer.store.get(rec.id).status == Status.SENT

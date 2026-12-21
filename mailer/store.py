@@ -135,6 +135,13 @@ class Store:
             c.execute("UPDATE emails SET status=?, last_error=?, next_attempt_at=? WHERE id=?",
                       (Status.QUEUED, error, _iso(next_at), id))
 
+    def release(self, id: int, error: str) -> None:
+        """Put a claimed email back in the queue without using up an attempt."""
+        with self._conn() as c:
+            c.execute("UPDATE emails SET status=?, attempts=MAX(attempts-1, 0), last_error=?,"
+                      " next_attempt_at=? WHERE id=?",
+                      (Status.QUEUED, error, _iso(utcnow()), id))
+
     def mark_failed(self, id: int, error: str) -> None:
         with self._conn() as c:
             c.execute("UPDATE emails SET status=?, last_error=? WHERE id=?",

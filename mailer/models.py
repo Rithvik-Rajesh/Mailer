@@ -48,6 +48,7 @@ class SendResult(BaseModel):
     message_id: str | None = None
     error: str | None = None
     retryable: bool = False
+    needs_auth: bool = False  # Gmail access missing/expired: wait for reconnect
 
 
 class EmailRecord(BaseModel):
@@ -85,5 +86,6 @@ class Stats(BaseModel):
     failed: int
     paused: bool
     gmail_connected: bool
+    connection_error: str | None = None
     transport: str
     next_send_at: datetime | None

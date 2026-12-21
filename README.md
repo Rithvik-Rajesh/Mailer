@@ -131,6 +131,7 @@ throttle:
 - **Daily cap.** Once it's reached, the rest wait until tomorrow.
 - **Send window.** Emails queued at 11pm go out the next working morning. Set `enabled: false` to send any time.
 - **Automatic retries.** Temporary Gmail errors (rate limits, outages, network) are retried with growing delays: 2, 4, 8 and 16 minutes. Permanent errors (bad address) are marked failed.
+- **Waits out an expired Gmail sign-in.** If Gmail access expires or is revoked, nothing is marked failed: sending stops, the menu bar shows `✉ !`, you get a notification, and everything still queued goes out once you reconnect.
 - **Crash-safe.** If the app stops mid-send, that email is marked *failed* with a note to check your Sent folder, rather than resent blindly.
 
 Tips for good deliverability: keep the content specific and personal, avoid link-heavy emails, warm up gradually if you've never sent volume from the account, and stop emailing anyone who asks you to.
@@ -230,7 +231,7 @@ Every input and output is a Pydantic model (`Recipient`, `EnqueueResult`, `Email
 | Problem | Fix |
 |---|---|
 | "Gmail not connected" | Run `uv run mailer auth`. Check that `data/credentials.json` exists. |
-| Asked to reconnect every week | Your OAuth app is in Testing mode. Publish it (see step 3 of [Connect Gmail](#connect-gmail-one-time)). |
+| `✉ !` in the menu bar / asked to reconnect every week | Your OAuth app is in Testing mode, so Google expires the sign-in after 7 days. Click **✉ → Connect Gmail…** (queued emails resume on their own), or publish the app (see [Publishing the Google app](#publishing-the-google-app)). |
 | "Access blocked: app has not completed verification" | Add your Gmail address as a test user on the consent screen. |
 | "Attachment 'resume' not found" | Put your resume at the path under `attachments:` in `config.yaml`. |
 | "uses an unknown variable" | The template references something missing, e.g. `me.phone` not in `profile:`. Add the key (it can be empty) or fix the name. |

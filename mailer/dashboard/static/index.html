@@ -165,12 +165,12 @@ async function loadStats() {
   $("sQueued").textContent = s.queued;
   $("sTotal").textContent = s.sent_total;
   $("sFailed").textContent = s.failed;
-  $("sNext").textContent = s.paused ? "Paused" : s.next_send_at ? fmt(s.next_send_at) : (s.queued ? "Waiting for app" : "Queue empty");
+  $("sNext").textContent = !s.gmail_connected ? "Waiting for Gmail" : s.paused ? "Paused" : s.next_send_at ? fmt(s.next_send_at) : (s.queued ? "Waiting for app" : "Queue empty");
   $("pauseBtn").textContent = s.paused ? "Resume sending" : "Pause sending";
   const conn = $("conn");
   if (s.transport === "dry_run") { conn.textContent = "Dry run (nothing is sent)"; conn.className = "chip"; }
   else if (s.gmail_connected) { conn.textContent = "Gmail connected"; conn.className = "chip ok"; }
-  else { conn.textContent = "Gmail not connected"; conn.className = "chip bad"; }
+  else { conn.textContent = (s.connection_error || "Gmail not connected").split(". ")[0] + " – run mailer auth"; conn.className = "chip bad"; }
 }
 
 async function loadTemplates() {

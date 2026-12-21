@@ -184,7 +184,9 @@ class MailerApp(rumps.App):
         except Exception:
             log.exception("stats failed")
             return
-        if s.paused:
+        if not s.gmail_connected:
+            self.title = f"{ICON} !"
+        elif s.paused:
             self.title = f"{ICON} ⏸"
         elif s.queued:
             self.title = f"{ICON} {s.queued}"
@@ -193,7 +195,7 @@ class MailerApp(rumps.App):
         self.status_item.title = f"Queued {s.queued}  ·  Sent today {s.sent_today}/{s.daily_cap}" + (
             f"  ·  Failed {s.failed}" if s.failed else "")
         if not s.gmail_connected:
-            self.next_item.title = "Gmail not connected"
+            self.next_item.title = "Gmail disconnected: click Connect Gmail…"
         elif s.paused:
             self.next_item.title = "Sending paused"
         elif s.next_send_at:
@@ -204,7 +206,10 @@ class MailerApp(rumps.App):
 
 
 def on_result(rec: EmailRecord, result: SendResult) -> None:
-    if result.ok:
+    if result.needs_auth:
+        notify("Mailer: Gmail disconnected",
+               "Your emails are waiting. Click ✉ → Connect Gmail… to resume.")
+    elif result.ok:
         notify("Mailer", f"Sent to {rec.email}")
     elif not result.retryable or rec.attempts >= MAX_ATTEMPTS:
         notify("Mailer: send failed", f"{rec.email}: {result.error}"[:200])
