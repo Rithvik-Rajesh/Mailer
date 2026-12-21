@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mailer</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e6e5e0;
+    --accent: #2f6fde; --accent-ink: #fff; --ok: #1f8a4c; --warn: #b7791f; --bad: #c2412d; --idle: #8a8a85;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1d; --text: #ecebe6; --muted: #9a9993; --line: #2e2e2b;
+      --accent: #5b8ff0; --ok: #4cc27f; --warn: #e0a84a; --bad: #ec6f5a; --idle: #77776f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 24px 60px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+  .chip.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+  .spacer { flex: 1; }
+  button, select, input[type=search] {
+    font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 12px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 550; }
+  button.small { padding: 3px 9px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 18px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .stat .label { font-size: 12px; color: var(--muted); }
+  .stat .value { font-size: 22px; font-weight: 620; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .value.small { font-size: 15px; margin-top: 8px; }
+  .bar { height: 4px; background: var(--line); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 18px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; font-weight: 620; }
+  textarea { width: 100%; min-height: 84px; resize: vertical; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+    color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .feedback { margin-top: 10px; font-size: 13px; }
+  .feedback .line { padding: 3px 0; }
+  .feedback .ok { color: var(--ok); } .feedback .bad { color: var(--bad); } .feedback .warn { color: var(--warn); }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { border: none; background: transparent; color: var(--muted); padding: 5px 10px; }
+  .tabs button.on { background: var(--bg); color: var(--text); font-weight: 560; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th { text-align: left; font-size: 12px; font-weight: 550; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td .sub { color: var(--muted); font-size: 12px; }
+  td.actions { white-space: nowrap; text-align: right; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--idle); }
+  .pill.sent::before { background: var(--ok); } .pill.failed::before { background: var(--bad); }
+  .pill.queued::before { background: var(--warn); } .pill.sending::before { background: var(--accent); }
+  .err { color: var(--bad); font-size: 12px; margin-top: 2px; max-width: 320px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 0; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+    padding: 0; width: min(640px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+  .modal-body { padding: 16px 18px; }
+  .meta { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; font-size: 13px; margin-bottom: 12px; }
+  .meta span:nth-child(odd) { color: var(--muted); }
+  pre.body { white-space: pre-wrap; font: 13.5px/1.55 -apple-system, sans-serif; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 0; max-height: 50vh; overflow: auto; }
+  @media (max-width: 800px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>✉ Mailer</h1>
+    <span id="conn" class="chip">…</span>
+    <span class="spacer"></span>
+    <button id="pauseBtn">Pause sending</button>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><div class="label">Sent today</div><div class="value" id="sToday">–</div><div class="bar"><div id="sBar" style="width:0"></div></div></div>
+    <div class="stat"><div class="label">Queued</div><div class="value" id="sQueued">–</div></div>
+    <div class="stat"><div class="label">Sent all time</div><div class="value" id="sTotal">–</div></div>
+    <div class="stat"><div class="label">Failed</div><div class="value" id="sFailed">–</div></div>
+    <div class="stat"><div class="label">Next send</div><div class="value small" id="sNext">–</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Send</h2>
+    <textarea id="input" placeholder="jane.doe@acme.com&#10;jane.doe@acme.com, Jane Doe, Acme&#10;Jane Doe <jane@acme.com>"></textarea>
+    <div class="row">
+      <select id="template"></select>
+      <button id="previewBtn">Preview</button>
+      <button id="queueBtn" class="primary">Queue</button>
+      <span class="spacer"></span>
+      <label class="hint" style="cursor:pointer"><input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+        <span class="chip">Import CSV…</span></label>
+      <span class="hint">Columns: email, name, company</span>
+    </div>
+    <div id="feedback" class="feedback"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-top:0">
+      <div class="tabs" id="tabs">
+        <button data-s="" class="on">All</button>
+        <button data-s="queued">Queued</button>
+        <button data-s="sent">Sent</button>
+        <button data-s="failed">Failed</button>
+        <button data-s="cancelled">Cancelled</button>
+      </div>
+      <span class="spacer"></span>
+      <input type="search" id="search" placeholder="Search name, email, company">
+    </div>
+    <table>
+      <thead><tr><th>Recipient</th><th>Company</th><th>Template</th><th>Status</th><th>When</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+
+<dialog id="modal">
+  <div class="modal-head"><strong id="mTitle">Preview</strong><span class="spacer"></span>
+    <button class="small" onclick="modal.close()">Close</button></div>
+  <div class="modal-body">
+    <div class="meta" id="mMeta"></div>
+    <pre class="body" id="mBody"></pre>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let status = "", templates = {}, paused = false, pending = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
+
+function fmt(ts) {
+  if (!ts) return "";
+  const d = new Date(ts), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                 : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " +
+                   d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+async function loadStats() {
+  const s = await api("/api/stats");
+  paused = s.paused;
+  $("sToday").textContent = `${s.sent_today} / ${s.daily_cap}`;
+  $("sBar").style.width = Math.min(100, 100 * s.sent_today / s.daily_cap) + "%";
+  $("sQueued").textContent = s.queued;
+  $("sTotal").textContent = s.sent_total;
+  $("sFailed").textContent = s.failed;
+  $("sNext").textContent = s.paused ? "Paused" : s.next_send_at ? fmt(s.next_send_at) : (s.queued ? "Waiting for app" : "Queue empty");
+  $("pauseBtn").textContent = s.paused ? "Resume sending" : "Pause sending";
+  const conn = $("conn");
+  if (s.transport === "dry_run") { conn.textContent = "Dry run (nothing is sent)"; conn.className = "chip"; }
+  else if (s.gmail_connected) { conn.textContent = "Gmail connected"; conn.className = "chip ok"; }
+  else { conn.textContent = "Gmail not connected"; conn.className = "chip bad"; }
+}
+
+async function loadTemplates() {
+  const t = await api("/api/templates");
+  templates = Object.fromEntries(t.templates.map(x => [x.id, x.title]));
+  $("template").innerHTML = t.templates.map(x =>
+    `<option value="${esc(x.id)}" ${x.id === t.default ? "selected" : ""}>${esc(x.title)}</option>`).join("");
+}
+
+async function loadRows() {
+  const q = $("search").value.trim();
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (q) params.set("q", q);
+  const rows = await api("/api/emails?" + params);
+  $("rows").innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${esc(r.name || "—")}<div class="sub">${esc(r.email)}</div></td>
+      <td>${esc(r.company || "")}</td>
+      <td>${esc(templates[r.template] || r.template)}${r.campaign ? `<div class="sub">${esc(r.campaign)}</div>` : ""}</td>
+      <td><span class="pill ${r.status}">${r.status}</span>${r.last_error ? `<div class="err">${esc(r.last_error)}</div>` : ""}</td>
+      <td>${fmt(r.sent_at || r.created_at)}<div class="sub">${r.sent_at ? "sent" : "added"}</div></td>
+      <td class="actions">
+        <button class="small" onclick="previewRecord(${r.id})">View</button>
+        ${r.status === "queued" ? `<button class="small" onclick="act(${r.id},'cancel')">Cancel</button>` : ""}
+        ${["failed","cancelled"].includes(r.status) ? `<button class="small" onclick="act(${r.id},'retry')">Retry</button>` : ""}
+      </td>
+    </tr>`).join("") : `<tr><td colspan="6" class="empty">Nothing here yet.</td></tr>`;
+}
+
+const refresh = () => Promise.all([loadStats(), loadRows()]).catch(console.error);
+
+function showPreview(p) {
+  $("mTitle").textContent = "Preview";
+  $("mMeta").innerHTML = `<span>To</span><span>${esc(p.to.name ? `${p.to.name} <${p.to.email}>` : p.to.email)}</span>
+    <span>Subject</span><span>${esc(p.subject)}</span>
+    <span>Attached</span><span>${esc(p.attachments.join(", ") || "nothing")}</span>`;
+  $("mBody").textContent = p.body;
+  $("modal").showModal();
+}
+async function previewRecord(id) { try { showPreview(await api(`/api/emails/${id}/preview`)); } catch (e) { alert(e.message); } }
+async function act(id, what) { try { await post(`/api/emails/${id}/${what}`); refresh(); } catch (e) { alert(e.message); } }
+
+function report(results) {
+  const queued = results.filter(r => r.queued), dups = results.filter(r => r.duplicate_of), errs = results.filter(r => r.error);
+  let html = "";
+  if (queued.length) html += `<div class="line ok">Queued ${queued.length}: ${queued.map(r => esc(r.recipient.email)).join(", ")}</div>`;
+  errs.forEach(r => html += `<div class="line bad">${esc(r.recipient.email)}: ${esc(r.error)}</div>`);
+  if (dups.length) {
+    dups.forEach(r => html += `<div class="line warn">${esc(r.recipient.email)} was already ${esc(r.duplicate_of.status)} on ${fmt(r.duplicate_of.sent_at || r.duplicate_of.created_at)} (${esc(templates[r.duplicate_of.template] || r.duplicate_of.template)})</div>`);
+    html += `<div class="row"><button class="small" id="forceBtn">Send to ${dups.length === 1 ? "them" : "these " + dups.length} again anyway</button></div>`;
+  }
+  $("feedback").innerHTML = html;
+  if (dups.length) {
+    const text = dups.map(r => [r.recipient.email, r.recipient.name || "", r.recipient.company || ""].join(", ")).join("\n");
+    $("forceBtn").onclick = () => submit(text, true);
+  }
+}
+
+async function submit(text, force = false) {
+  try {
+    const results = await post(pending?.csv ? "/api/import" : "/api/emails",
+      pending?.csv ? { csv: pending.csv, template: $("template").value, force, campaign: pending.name }
+                   : { text, template: $("template").value, force });
+    pending = null;
+    report(results);
+    if (results.some(r => r.queued) && !results.some(r => r.duplicate_of || r.error)) $("input").value = "";
+    refresh();
+  } catch (e) { $("feedback").innerHTML = `<div class="line bad">${esc(e.message)}</div>`; }
+}
+
+$("queueBtn").onclick = () => { pending = null; submit($("input").value); };
+$("previewBtn").onclick = async () => {
+  try { showPreview(await post("/api/preview", { text: $("input").value, template: $("template").value })); }
+  catch (e) { $("feedback").innerHTML = `<div class="line bad">${esc(e.message)}</div>`; }
+};
+$("csvFile").onchange = async (ev) => {
+  const file = ev.target.files[0]; if (!file) return;
+  const csv = await file.text();
+  ev.target.value = "";
+  if (!confirm(`Queue everyone in ${file.name} with "${templates[$("template").value]}"? Duplicates are skipped.`)) return;
+  pending = { csv, name: file.name.replace(/\.csv$/i, "") };
+  submit("");
+};
+$("pauseBtn").onclick = async () => { await post("/api/pause", { paused: !paused }); refresh(); };
+$("tabs").onclick = (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  [...$("tabs").children].forEach(x => x.classList.toggle("on", x === b));
+  status = b.dataset.s; loadRows();
+};
+let t; $("search").oninput = () => { clearTimeout(t); t = setTimeout(loadRows, 200); };
+
+loadTemplates().then(refresh);
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
