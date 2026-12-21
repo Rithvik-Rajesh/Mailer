@@ -56,12 +56,28 @@ Mailer uses the official Gmail API with OAuth. It asks only for the **`gmail.sen
 3. **APIs & Services → OAuth consent screen** (also called "Google Auth Platform"):
    - User type: **External**. App name: "Mailer". Use your own email for the support and developer contact fields.
    - **Audience / Test users**: add your own Gmail address.
-   - You can leave the app in **Testing**. Note that Google expires Testing-mode tokens after 7 days, so you'll have to reconnect weekly. To avoid that, click **Publish app**. For a personal app that only you use, Google shows an "unverified app" warning on sign-in; click **Advanced → Go to Mailer**.
+   - Under **Test users**, add your own Gmail address. In Testing mode, only test users can sign in, and Google expires the sign-in after 7 days. To avoid reconnecting weekly, see [Publishing the Google app](#publishing-the-google-app).
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**: application type **Desktop app**. Download the JSON.
 5. Save the downloaded file as **`data/credentials.json`** in this folder.
 6. Run `uv run mailer auth`, or click **✉ → Connect Gmail…**. Your browser opens; sign in and allow. The token is saved to `data/token.json`.
 
 `data/` is git-ignored. Treat `credentials.json` and `token.json` like passwords.
+
+The test users list controls who can sign in to *your Mailer app* (just you). It has nothing to do with who you can email: recipients can be anyone. Sending through the Gmail API is free.
+
+### Publishing the Google app
+
+Publishing removes the 7-day sign-in expiry. Google requires a few public links first:
+
+1. **Branding** (<https://console.cloud.google.com/auth/branding>):
+   - App name: `Mailer`. User support email: your Gmail address.
+   - Application home page: this repository's URL, e.g. `https://github.com/<you>/Mailer`
+   - Privacy policy link: `https://github.com/<you>/Mailer/blob/main/PRIVACY.md` (the repository must be public)
+   - Authorised domains: Google may ask for `github.com` here.
+   - Developer contact: your email. Save.
+2. **Audience** (<https://console.cloud.google.com/auth/audience>): click **Publish app** and confirm.
+3. You don't need Google's verification for an app only you use. On the next sign-in Google shows "Google hasn't verified this app": click **Advanced → Go to Mailer (unsafe)**.
+4. Reconnect once with `uv run mailer auth` to get a long-lived sign-in.
 
 ## Everyday use
 
@@ -239,3 +255,7 @@ Every input and output is a Pydantic model (`Recipient`, `EnqueueResult`, `Email
 | "Mailer is already running" | It's already in the menu bar, or `mailer serve` is running in a terminal. Quit that one first. |
 | Dashboard doesn't load | Port 8765 may be taken. Change `dashboard.port` in `config.yaml`. |
 | Logs | `data/mailer.log` |
+
+## Privacy
+
+Mailer runs only on your Mac and sends only the emails you queue. See [PRIVACY.md](PRIVACY.md).
