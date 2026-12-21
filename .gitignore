@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Runtime data: database, OAuth secrets, logs, dry-run outbox
+data/
+# Your personal config and resume
+config.yaml
+assets/*
+!assets/.gitkeep

@@ -1,0 +1,46 @@
+# Copy this file to config.yaml and fill in your details.
+# Relative paths are resolved from the folder this file lives in.
+
+# Who the email is from. Gmail always sends from the account you connect;
+# `name` is the display name recipients see.
+sender:
+  name: "Your Name"
+  email: "you@gmail.com"
+  reply_to: null # optional, e.g. a different address for replies
+
+# Anything here is available in every template as {{ me.<key> }}.
+# Add or remove keys freely, but templates that use a key need it to exist.
+profile:
+  name: "Your Name"
+  headline: "a software engineer with experience building backend systems"   # reads after "I'm <name>,"
+  role_seeking: "Software Engineer"
+  phone: ""
+  linkedin: "https://linkedin.com/in/your-handle"
+  portfolio: ""
+
+templates_dir: templates
+default_template: cold_outreach
+
+# Files templates can attach by key (see `attach:` in a template's header).
+attachments:
+  resume: assets/resume.pdf
+
+# gmail   = send for real through the Gmail API
+# dry_run = write .eml files to data/outbox instead (for testing)
+transport: gmail
+
+throttle:
+  daily_cap: 50 # personal Gmail allows ~500/day; stay well under
+  min_gap_seconds: 60 # random pause between sends, in this range
+  max_gap_seconds: 180
+  send_window:
+    enabled: true # outside the window, emails wait in the queue
+    start: "09:00"
+    end: "19:00"
+    weekdays_only: true
+
+dashboard:
+  host: 127.0.0.1
+  port: 8765
+
+data_dir: data
