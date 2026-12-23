@@ -16,6 +16,7 @@ profile:
   role_seeking: "Software Engineer"
   phone: ""
   linkedin: "https://linkedin.com/in/your-handle"
+  github: "https://github.com/your-handle"
   portfolio: ""
 
 templates_dir: templates

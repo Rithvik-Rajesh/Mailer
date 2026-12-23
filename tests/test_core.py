@@ -167,6 +167,68 @@ def test_expired_gmail_keeps_emails_queued_until_reconnect(mailer, settings):
     assert mailer.store.get(rec.id).status == Status.SENT
 
 
+def _offline_errors():
+    import socket
+
+    from google.auth.exceptions import TransportError
+    from httplib2 import ServerNotFoundError
+    return [ServerNotFoundError("Unable to find the server"), TransportError("Unable to find the server"),
+            socket.gaierror(8, "nodename nor servname provided")]
+
+
+@pytest.mark.parametrize("error", _offline_errors(), ids=lambda e: type(e).__name__)
+def test_offline_keeps_emails_queued_and_pauses(mailer, settings, tmp_path, error):
+    from unittest.mock import MagicMock
+
+    from mailer.transport import DryRunTransport
+    from mailer.transport.gmail_api import GmailTransport
+
+    settings.throttle.send_window.enabled = False
+    gmail = GmailTransport(tmp_path / "c.json", tmp_path / "t.json")
+    gmail._service = MagicMock()
+    execute = gmail._service.users().messages().send().execute
+    execute.side_effect = error
+    mailer._transport = gmail
+    mailer.enqueue_text("a@acme.com\nb@acme.com")
+    w = Worker(mailer)
+    w.step()
+    w.step()  # must not run through the rest of the queue while offline
+
+    assert execute.call_count == 1
+    rows = mailer.history()
+    assert all(r.status == Status.QUEUED and r.attempts == 0 for r in rows)
+    assert not mailer.auth_error
+
+    mailer._transport = DryRunTransport(settings.data_path / "outbox")
+    w.next_slot = datetime.now().astimezone()  # the pause is over
+    w.step()
+    assert mailer.store.count(Status.SENT) == 1
+
+
+def test_offline_token_refresh_is_not_an_expired_sign_in(tmp_path, monkeypatch):
+    """Starting up without a network must not ask the user to reconnect Gmail."""
+    import json
+
+    from google.auth.exceptions import TransportError
+    from google.oauth2.credentials import Credentials
+
+    from mailer.models import EmailContent, OutgoingEmail
+    from mailer.transport.gmail_api import GmailTransport
+
+    token = tmp_path / "token.json"
+    token.write_text(json.dumps({"token": "x", "refresh_token": "x", "client_id": "x", "client_secret": "x",
+                                 "expiry": "2020-01-01T00:00:00Z"}))
+
+    def refresh(self, request):
+        raise TransportError("Unable to find the server")
+
+    monkeypatch.setattr(Credentials, "refresh", refresh)
+    result = GmailTransport(tmp_path / "c.json", token).send(OutgoingEmail(
+        to_email="a@acme.com", to_name=None, from_name="Me", from_email="me@example.com", reply_to=None,
+        content=EmailContent(subject="s", body_text="b")))
+    assert result.offline and not result.needs_auth
+
+
 def test_store_does_not_deadlock_across_threads(tmp_path):
     """The menu, worker and dashboard all use the store at once. Opening a
     connection per query used to deadlock here and freeze the menu bar."""

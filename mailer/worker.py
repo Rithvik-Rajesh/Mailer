@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 # process wake the worker instantly; this catches emails queued by other
 # processes (the CLI, or another app using the library).
 IDLE_WAIT = 5.0
+# Pause between tries while there is no network connection (seconds).
+OFFLINE_WAIT = 30.0
 
 
 class Worker(threading.Thread):
@@ -78,6 +80,8 @@ class Worker(threading.Thread):
         result = m.send_record(rec)
         if result.ok:
             self.next_slot = local_now() + random_gap(m.settings.throttle)
+        elif result.offline:
+            self.next_slot = local_now() + timedelta(seconds=OFFLINE_WAIT)
         if self.on_result:
             try:
                 self.on_result(rec, result)

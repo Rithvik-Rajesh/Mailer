@@ -324,6 +324,8 @@ def on_result(rec: EmailRecord, result: SendResult) -> None:
                "Your emails are waiting. Click the Mailer icon → Connect Gmail… to resume.")
     elif result.ok:
         notify("Mailer", f"Sent to {rec.email}")
+    elif result.offline:
+        pass  # still queued; the worker keeps trying
     elif not result.retryable or rec.attempts >= MAX_ATTEMPTS:
         notify("Mailer: send failed", f"{rec.email}: {result.error}"[:200])
 

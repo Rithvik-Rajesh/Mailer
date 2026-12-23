@@ -49,6 +49,7 @@ class SendResult(BaseModel):
     error: str | None = None
     retryable: bool = False
     needs_auth: bool = False  # Gmail access missing/expired: wait for reconnect
+    offline: bool = False  # never reached the server, so definitely not sent
 
 
 class EmailRecord(BaseModel):

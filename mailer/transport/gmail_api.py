@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import socket
 from pathlib import Path
 
 from ..models import OutgoingEmail, SendResult
@@ -24,6 +25,7 @@ def load_credentials(credentials_path: Path, token_path: Path, interactive: bool
     """Return valid credentials, refreshing the saved token when needed.
     With interactive=True, opens the browser for Google sign-in if there is
     no usable token yet."""
+    from google.auth.exceptions import TransportError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
@@ -37,6 +39,8 @@ def load_credentials(credentials_path: Path, token_path: Path, interactive: bool
             creds.refresh(Request())
             token_path.write_text(creds.to_json())
             return creds
+        except TransportError:  # offline: the sign-in itself may be fine
+            raise
         except Exception as e:  # revoked or expired refresh token
             log.warning("Token refresh failed: %s", e)
             if not interactive:
@@ -78,14 +82,17 @@ class GmailTransport:
         self._service = None
 
     def send(self, msg: OutgoingEmail) -> SendResult:
-        from google.auth.exceptions import RefreshError
+        from google.auth.exceptions import RefreshError, TransportError
         from googleapiclient.errors import HttpError
+        from httplib2 import ServerNotFoundError
 
         try:
             service = self._get_service()
         except NotConnected as e:
             # Needs the user to reconnect; the email waits in the queue.
             return SendResult(ok=False, error=str(e), needs_auth=True)
+        except TransportError as e:
+            return SendResult(ok=False, error=f"No connection: {e}", offline=True)
 
         raw = base64.urlsafe_b64encode(build_mime(msg).as_bytes()).decode()
         try:
@@ -109,5 +116,8 @@ class GmailTransport:
             self.reset()
             return SendResult(ok=False, needs_auth=True,
                               error=f"Gmail access expired. Use 'Connect Gmail…' or run `mailer auth`. ({e})")
+        except (TransportError, ServerNotFoundError, socket.gaierror) as e:
+            # Failed looking up the server or refreshing the token, before the email was handed over.
+            return SendResult(ok=False, error=f"No connection: {e}", offline=True)
         except (OSError, TimeoutError) as e:  # network trouble
             return SendResult(ok=False, error=f"Network error: {e}", retryable=True)

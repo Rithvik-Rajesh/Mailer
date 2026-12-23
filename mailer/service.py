@@ -139,6 +139,9 @@ class Mailer:
             self.store.release(rec.id, result.error or "Gmail not connected")
             self.store.set_flag("auth_error", result.error or "Gmail not connected")
             log.warning("Gmail not connected; #%s stays queued: %s", rec.id, result.error)
+        elif result.offline:
+            self.store.release(rec.id, result.error or "No connection")
+            log.warning("Offline; #%s stays queued: %s", rec.id, result.error)
         elif result.ok:
             self.store.mark_sent(rec.id, result.message_id, content.subject)
             log.info("Sent #%s to %s", rec.id, rec.email)
