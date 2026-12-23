@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,20 +51,26 @@ def _dt(s: str | None) -> datetime | None:
 class Store:
     def __init__(self, path: Path):
         self.path = path
+        # One connection for the life of the app, shared by the menu bar, the
+        # worker and the dashboard, with a lock so only one uses it at a time.
+        # Don't open one per query: SQLite 3.51.0-3.51.1 can deadlock when one
+        # thread opens a database while another closes it, which froze the menu.
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode=WAL")
         with self._conn() as c:
             c.executescript(SCHEMA)
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
-        # One short-lived connection per operation keeps this safe to use from
-        # the menu bar, the worker thread and the dashboard at the same time.
-        conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        try:
-            yield conn
-        finally:
-            conn.close()
+        with self._lock:
+            try:
+                yield self._db
+            except BaseException:
+                if self._db.in_transaction:  # don't leave the shared connection mid-transaction
+                    self._db.rollback()
+                raise
 
     @staticmethod
     def _row(r: sqlite3.Row | None) -> EmailRecord | None:

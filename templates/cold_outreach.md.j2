@@ -1,19 +1,22 @@
 ---
 title: Cold outreach (job application)
-subject: "{{ me.role_seeking }} opportunities{% if company %} at {{ company }}{% endif %} – {{ me.name }}"
+subject: "{{ me.role_seeking }} opportunities{% if company %} at {{ company }}{% endif %} | {{ me.name }}"
 attach: [resume]
 ---
 Hi {{ first_name }},
 
-I'm {{ me.name }}, {{ me.headline.rstrip('.') }}. I'm reaching out to ask whether {% if company %}{{ company }}{% else %}your team{% endif %} has any openings for a {{ me.role_seeking }} role, or might have one soon.
+I'm {{ me.name }}, a final-year B.Tech student in Artificial Intelligence and Data Science at Amrita Vishwa Vidyapeetham, graduating in 2027. I have hands-on experience building scalable backend systems, distributed applications, and production-grade software.
 
-I've attached my resume for a quick look. If it seems like a fit, I'd love a short chat. If you're not the right person, I'd be grateful if you could point me to whoever is.
+I've previously worked as a Software Engineering Intern at Tornotron, contributing to a government-scale Document Management System handling 12.5+ crore records. I've also worked as an AI/ML Research Intern at Telesto Energy and built Evolveus, a digital assessment platform used by 1,500+ students.
 
-Thanks for your time,
+I'm reaching out to explore {{ me.role_seeking }} opportunities{% if company %} at {{ company }}{% endif %}. I'd love to be considered for any current or upcoming openings that align with my experience.
+
+I've attached my resume for your reference. If my profile seems relevant, I'd really appreciate the opportunity to connect. If you're not the right person to reach out to, I'd be grateful if you could point me in the right direction.
+
+Thank you for your time!
+
+Best regards,
 {{ me.name }}
-{% if me.phone %}{{ me.phone }}
-{% endif %}
-{% if me.linkedin %}{{ me.linkedin }}
-{% endif %}
-{% if me.portfolio %}{{ me.portfolio }}
-{% endif %}
+{{ me.phone }}
+LinkedIn: {{ me.linkedin }}
+GitHub: {{ me.github }}

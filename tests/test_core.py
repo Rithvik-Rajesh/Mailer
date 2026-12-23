@@ -165,3 +165,42 @@ def test_expired_gmail_keeps_emails_queued_until_reconnect(mailer, settings):
     mailer.clear_auth_error()  # what reconnecting does
     w.step()
     assert mailer.store.get(rec.id).status == Status.SENT
+
+
+def test_store_does_not_deadlock_across_threads(tmp_path):
+    """The menu, worker and dashboard all use the store at once. Opening a
+    connection per query used to deadlock here and freeze the menu bar."""
+    import threading
+    import time
+
+    from mailer.models import Recipient
+    from mailer.store import Store
+
+    store = Store(tmp_path / "t.db")
+    end = time.time() + 2
+    errors, sent = [], []
+
+    def run(fn):
+        try:
+            while time.time() < end:
+                fn()
+        except Exception as e:
+            errors.append(e)
+
+    def read():
+        store.count(Status.QUEUED)
+        store.list(limit=8)
+
+    def write():
+        store.insert(Recipient(email="a@acme.com"), "t", None)
+        store.mark_sent(store.claim_next_due().id, "m", "s")
+        sent.append(1)
+
+    threads = [threading.Thread(target=run, args=(f,), daemon=True) for f in (read, read, read, write)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    assert not any(t.is_alive() for t in threads), "store deadlocked"
+    assert not errors
+    assert store.count(Status.SENT) == len(sent) > 0
